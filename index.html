@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aplikasi Tabungan Sekolah Multi-User</title>
+    
+    <!-- 1. Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- 2. Import Map -->
+    <script type="importmap">
+      {
+        "imports": {
+          "react": "https://esm.sh/react@18.2.0",
+          "react-dom/client": "https://esm.sh/react-dom@18.2.0/client",
+          "lucide-react": "https://esm.sh/lucide-react@0.292.0"
+        }
+      }
+    </script>
+    
+    <!-- 3. Babel -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+      ::-webkit-scrollbar { width: 8px; height: 8px; }
+      ::-webkit-scrollbar-track { background: #f1f1f1; }
+      ::-webkit-scrollbar-thumb { background: #c7c7c7; border-radius: 4px; }
+      ::-webkit-scrollbar-thumb:hover { background: #a0a0a0; }
+      
+      @media print {
+        aside, header, .no-print { display: none !important; }
+        main { width: 100% !important; padding: 0 !important; margin: 0 !important; overflow: visible !important; }
+        body { background: white; }
+        .print-full { width: 100%; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+
+    <!-- 4. KODE APLIKASI REACT -->
+    <script type="text/babel" data-type="module">
+      import React, { useState, useEffect, useRef } from 'react';
+      import { createRoot } from 'react-dom/client';
+      import { 
+        LayoutDashboard, Users, Wallet, History, PlusCircle, 
+        ArrowUpCircle, ArrowDownCircle, Search, School, 
+        Download, Upload, LogOut, Shield, Lock, UserCircle, 
+        GraduationCap, Phone, Clock, TrendingUp, Calendar, 
+        FileText, ChevronRight, Printer, Filter, Building, Settings, MapPin, Trash2
+      } from 'lucide-react';
+
+      // --- KOMPONEN UTAMA (ROOT) ---
+      function App() {
+        // --- 1. GLOBAL STATE (DATABASE SEMENTARA) ---
+        
+        // Data Sekolah - KOSONG (SIAP INPUT DARI AWAL)
+        const [schools, setSchools] = useState([]);
+
+        // Data User - HANYA SUPER ADMIN YANG TERSISA
+        const [users, setUsers] = useState([
+          { id: 1, username: 'super', password: '123', role: 'super_admin', name: 'Super Administrator', schoolId: null }
+        ]);
+
+        const [students, setStudents] = useState([]); 
+        const [transactions, setTransactions] = useState([]);
+        
+        // Session State
+        const [currentUser, setCurrentUser] = useState(null);
+        
+        // State khusus Super Admin saat "masuk" ke sekolah tertentu
+        const [viewingSchoolId, setViewingSchoolId] = useState(null);
+
+        // --- HANDLERS LOGIN & GLOBAL ---
+
+        const handleLogin = (username, password) => {
+          const foundUser = users.find(u => u.username === username && u.password === password);
+          if (foundUser) {
+            setCurrentUser(foundUser);
+            if (foundUser.role !== 'super_admin') {
+              setViewingSchoolId(foundUser.schoolId);
+            } else {
+              setViewingSchoolId(null); 
+            }
+            return true;
+          }
+          
+          const foundStudent = students.find(s => s.nisn === username && s.nisn === password);
+          if (foundStudent) {
+            setCurrentUser({ ...foundStudent, role: 'student', schoolId: foundStudent.schoolId });
+            setViewingSchoolId(foundStudent.schoolId);
+            return true;
+          }
+
+          alert('Username/NISN atau Password salah!');
+          return false;
+        };
+
+        const handleLogout = () => {
+          setCurrentUser(null);
+          setViewingSchoolId(null);
+        };
+
+        // --- RENDER LOGIC ---
+
+        if (!currentUser) {
+          return <LoginPage onLogin={handleLogin} />;
+        }
+
+        if (currentUser.role === 'super_admin' && !viewingSchoolId) {
+          return (
+            <SuperAdminDashboard 
+              currentUser={currentUser}
+              schools={schools}
+              setSchools={setSchools}
+              users={users}
+              setUsers={setUsers}
+              // PASSING DATA UNTUK CASCADING DELETE
+              students={students}
+              setStudents={setStudents}
+              transactions={transactions}
+              setTransactions={setTransactions}
+              
+              setViewingSchoolId={setViewingSchoolId}
+              onLogout={handleLogout}
+              totalStudents={students.length}
+              totalTransactions={transactions.length}
+            />
+          );
+        }
+
+        const activeSchool = schools.find(s => s.id === viewingSchoolId);
+        
+        return (
+          <SchoolDashboard 
+            currentUser={currentUser}
+            schoolData={activeSchool}
+            allSchools={schools} 
+            students={students.filter(s => s.schoolId === viewingSchoolId)}
+            transactions={transactions.filter(t => {
+               const s = students.find(stud => stud.id === t.studentId);
+               return s && s.schoolId === viewingSchoolId;
+            })}
+            schoolUsers={users.filter(u => u.schoolId === viewingSchoolId)}
+            setStudents={setStudents}
+            setTransactions={setTransactions}
+            setUsers={setUsers}
+            onLogout={handleLogout}
+            onBackToSuper={() => setViewingSchoolId(null)} 
+          />
+        );
+      }
+
+      // --- 1. HALAMAN LOGIN ---
+      function LoginPage({ onLogin }) {
+        const [username, setUsername] = useState('');
+        const [password, setPassword] = useState('');
+
+        const handleSubmit = (e) => {
+          e.preventDefault();
+          onLogin(username, password);
+        };
+
+        return (
+          <div className="min-h-screen bg-gradient-to-br from-indigo-900 to-blue-800 flex items-center justify-center p-4">
+            <div className="bg-white p-8 rounded-2xl shadow-2xl w-full max-w-md flex flex-col justify-between" style={{minHeight: '500px'}}>
+              <div>
+                <div className="text-center mb-8">
+                  <div className="bg-indigo-100 w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-4 border-4 border-indigo-50">
+                    <School className="text-indigo-700 w-10 h-10" />
+                  </div>
+                  <h1 className="text-2xl font-bold text-gray-800">EduSave Multi-School</h1>
+                  <p className="text-gray-500 text-sm mt-2">Platform Tabungan Sekolah Terpadu</p>
+                </div>
+                <form onSubmit={handleSubmit} className="space-y-6">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Username / NISN</label>
+                    <input type="text" value={username} onChange={(e) => setUsername(e.target.value)} className="w-full p-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none transition" placeholder="Masukkan ID Pengguna" required />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
+                    <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full p-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none transition" placeholder="Masukkan Password" required />
+                  </div>
+                  <button type="submit" className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl transition shadow-lg transform active:scale-95">Masuk Aplikasi</button>
+                </form>
+              </div>
+              
+              <div className="mt-8 pt-6 border-t border-gray-100 text-center">
+                <p className="text-xs text-gray-400">&copy; {new Date().getFullYear()} EduSave System.</p>
+                <p className="text-xs font-semibold text-gray-500 mt-1">By. Syarif Hidayatullah</p>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      // --- 2. SUPER ADMIN DASHBOARD ---
+      function SuperAdminDashboard({ currentUser, schools, setSchools, users, setUsers, students, setStudents, transactions, setTransactions, setViewingSchoolId, onLogout, totalStudents, totalTransactions }) {
+        const [activeTab, setActiveTab] = useState('overview');
+        const [newSchoolName, setNewSchoolName] = useState('');
+        const [newSchoolAddress, setNewSchoolAddress] = useState('');
+        
+        const [newAdminUser, setNewAdminUser] = useState('');
+        const [newAdminPass, setNewAdminPass] = useState('');
+        const [newAdminName, setNewAdminName] = useState('');
+        const [selectedSchoolForAdmin, setSelectedSchoolForAdmin] = useState('');
+
+        // CREATE
+        const handleAddSchool = (e) => {
+          e.preventDefault();
+          if(!newSchoolName) return;
+          const newSchool = {
+            id: Date.now(),
+            name: newSchoolName,
+            address: newSchoolAddress || '-'
+          };
+          setSchools([...schools, newSchool]);
+          setNewSchoolName('');
+          setNewSchoolAddress('');
+          alert('Sekolah berhasil ditambahkan!');
+        };
+
+        const handleAddSchoolAdmin = (e) => {
+          e.preventDefault();
+          if(!newAdminUser || !selectedSchoolForAdmin) return;
+          
+          // Check username uniqueness
+          if (users.some(u => u.username === newAdminUser)) {
+            alert('Username sudah digunakan!');
+            return;
+          }
+
+          const newUser = {
+            id: Date.now(),
+            username: newAdminUser,
+            password: newAdminPass,
+            role: 'admin',
+            name: newAdminName,
+            schoolId: parseInt(selectedSchoolForAdmin)
+          };
+          setUsers([...users, newUser]);
+          setNewAdminUser(''); setNewAdminPass(''); setNewAdminName('');
+          alert('Admin Sekolah berhasil dibuat!');
+        };
+
+        // DELETE SCHOOL (CASCADING)
+        const handleDeleteSchool = (id) => {
+          if(confirm('PERINGATAN PENTING:\nMenghapus sekolah akan MENGHAPUS SEMUA DATA terkait (Admin, Guru, Siswa, dan Transaksi).\n\nApakah Anda yakin ingin melanjutkan?')) {
+            // 1. Hapus Sekolah
+            setSchools(schools.filter(s => s.id !== id));
+            
+            // 2. Hapus Users (Admin & Guru di sekolah tsb)
+            setUsers(prev => prev.filter(u => u.schoolId !== id));
+            
+            // 3. Cari Siswa yang akan dihapus untuk hapus transaksinya
+            const studentsToRemove = students.filter(s => s.schoolId === id).map(s => s.id);
+            
+            // 4. Hapus Transaksi siswa tsb
+            setTransactions(prev => prev.filter(t => !studentsToRemove.includes(t.studentId)));
+            
+            // 5. Hapus Siswa
+            setStudents(prev => prev.filter(s => s.schoolId !== id));
+            
+            alert('Sekolah dan seluruh data terkait telah dihapus.');
+          }
+        };
+
+        // DELETE USER (ADMIN)
+        const handleDeleteUser = (userId) => {
+          if(confirm('Apakah Anda yakin ingin menghapus akun ini? Pengguna tidak akan bisa login lagi.')) {
+            setUsers(prev => prev.filter(u => u.id !== userId));
+          }
+        }
+
+        return (
+          <div className="flex h-screen bg-gray-100 font-sans text-gray-800">
+            <aside className="w-64 bg-gray-900 text-white flex flex-col shadow-xl">
+              <div className="p-6 flex items-center gap-3 border-b border-gray-800">
+                <Shield className="text-yellow-400" size={28} />
+                <div>
+                  <h1 className="text-lg font-bold">Super Admin</h1>
+                  <p className="text-xs text-gray-400">Control Panel</p>
+                </div>
+              </div>
+              <nav className="flex-1 p-4 space-y-2">
+                <button onClick={() => setActiveTab('overview')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition ${activeTab === 'overview' ? 'bg-gray-800 text-white' : 'text-gray-400 hover:bg-gray-800'}`}>
+                  <LayoutDashboard size={20} /> Ringkasan
+                </button>
+                <button onClick={() => setActiveTab('schools')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition ${activeTab === 'schools' ? 'bg-gray-800 text-white' : 'text-gray-400 hover:bg-gray-800'}`}>
+                  <Building size={20} /> Data Sekolah
+                </button>
+                <button onClick={() => setActiveTab('users')} className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition ${activeTab === 'users' ? 'bg-gray-800 text-white' : 'text-gray-400 hover:bg-gray-800'}`}>
+                  <Users size={20} /> User & Admin
+                </button>
+              </nav>
+              <div className="p-4 border-t border-gray-800">
+                <button onClick={onLogout} className="w-full flex items-center justify-center gap-2 bg-red-600 hover:bg-red-700 text-white py-2 rounded-lg text-sm font-medium transition">
+                  <LogOut size={16} /> Keluar
+                </button>
+                <p className="mt-4 text-xs text-center text-gray-500 opacity-60">By. Syarif Hidayatullah</p>
+              </div>
+            </aside>
+
+            <main className="flex-1 overflow-y-auto p-8">
+              <header className="mb-8 flex justify-between items-center">
+                <h2 className="text-2xl font-bold text-gray-800">
+                  {activeTab === 'overview' ? 'Global Dashboard' : activeTab === 'schools' ? 'Manajemen Sekolah' : 'Manajemen User'}
+                </h2>
+                <div className="flex items-center gap-2 text-sm text-gray-500 bg-white px-4 py-2 rounded-full shadow-sm">
+                  <UserCircle size={16} /> {currentUser.name}
+                </div>
+              </header>
+
+              {activeTab === 'overview' && (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+                    <div className="flex items-center gap-4">
+                      <div className="p-3 bg-blue-100 text-blue-600 rounded-lg"><Building size={24}/></div>
+                      <div><p className="text-sm text-gray-500">Total Sekolah</p><h3 className="text-2xl font-bold">{schools.length}</h3></div>
+                    </div>
+                  </div>
+                  <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+                    <div className="flex items-center gap-4">
+                      <div className="p-3 bg-green-100 text-green-600 rounded-lg"><Users size={24}/></div>
+                      <div><p className="text-sm text-gray-500">Total Siswa (Global)</p><h3 className="text-2xl font-bold">{totalStudents}</h3></div>
+                    </div>
+                  </div>
+                  <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+                    <div className="flex items-center gap-4">
+                      <div className="p-3 bg-purple-100 text-purple-600 rounded-lg"><History size={24}/></div>
+                      <div><p className="text-sm text-gray-500">Total Transaksi</p><h3 className="text-2xl font-bold">{totalTransactions}</h3></div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {activeTab === 'schools' && (
+                <div className="space-y-6">
+                  <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+                    <h3 className="text-lg font-bold mb-4">Tambah Sekolah Baru</h3>
+                    <form onSubmit={handleAddSchool} className="flex gap-4 items-end">
+                      <div className="flex-1">
+                        <label className="block text-xs font-semibold text-gray-500 uppercase mb-1">Nama Sekolah</label>
+                        <input type="text" value={newSchoolName} onChange={e => setNewSchoolName(e.target.value)} className="w-full p-2 border rounded-lg text-sm" placeholder="Contoh: SD Negeri 01" required />
+                      </div>
+                      <div className="flex-1">
+                        <label className="block text-xs font-semibold text-gray-500 uppercase mb-1">Alamat</label>
+                        <input type="text" value={newSchoolAddress} onChange={e => setNewSchoolAddress(e.target.value)} className="w-full p-2 border rounded-lg text-sm" placeholder="Alamat lengkap" />
+                      </div>
+                      <button type="submit" className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded-lg text-sm font-medium h-[38px]">Tambah</button>
+                    </form>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {schools.length === 0 && <p className="text-gray-400 italic p-4">Belum ada sekolah yang terdaftar.</p>}
+                    {schools.map(school => {
+                      const adminCount = users.filter(u => u.schoolId === school.id && u.role === 'admin').length;
+                      return (
+                        <div key={school.id} className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden hover:shadow-md transition">
+                          <div className="p-6">
+                            <div className="flex justify-between items-start mb-4">
+                              <div className="bg-indigo-50 p-3 rounded-lg"><School className="text-indigo-600" size={24} /></div>
+                              <div className="flex gap-2">
+                                <button onClick={() => setViewingSchoolId(school.id)} className="text-xs bg-indigo-600 text-white px-3 py-1 rounded-full hover:bg-indigo-700 transition">Pantau</button>
+                                <button onClick={() => handleDeleteSchool(school.id)} className="text-xs bg-red-100 text-red-600 px-3 py-1 rounded-full hover:bg-red-200 transition">Hapus</button>
+                              </div>
+                            </div>
+                            <h3 className="font-bold text-lg text-gray-800 mb-1">{school.name}</h3>
+                            <p className="text-sm text-gray-500 flex items-center gap-1 mb-4"><MapPin size={14} /> {school.address}</p>
+                            <div className="pt-4 border-t border-gray-100 flex justify-between text-xs text-gray-500">
+                              <span>ID: {school.id}</span>
+                              <span>{adminCount} Admin Terdaftar</span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {activeTab === 'users' && (
+                <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+                  <h3 className="text-lg font-bold mb-6">Manajemen Akun Admin Sekolah</h3>
+                  
+                  <form onSubmit={handleAddSchoolAdmin} className="bg-gray-50 p-4 rounded-lg border border-gray-200 mb-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 items-end">
+                    <div className="lg:col-span-1">
+                      <label className="block text-xs mb-1">Pilih Sekolah</label>
+                      <select value={selectedSchoolForAdmin} onChange={e => setSelectedSchoolForAdmin(e.target.value)} className="w-full p-2 border rounded text-sm" required>
+                        <option value="">-- Pilih --</option>
+                        {schools.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                      </select>
+                    </div>
+                    <div><label className="block text-xs mb-1">Nama Admin</label><input type="text" value={newAdminName} onChange={e => setNewAdminName(e.target.value)} className="w-full p-2 border rounded text-sm" required /></div>
+                    <div><label className="block text-xs mb-1">Username</label><input type="text" value={newAdminUser} onChange={e => setNewAdminUser(e.target.value)} className="w-full p-2 border rounded text-sm" required /></div>
+                    <div><label className="block text-xs mb-1">Password</label><input type="text" value={newAdminPass} onChange={e => setNewAdminPass(e.target.value)} className="w-full p-2 border rounded text-sm" required /></div>
+                    <button type="submit" className="bg-green-600 text-white px-4 py-2 rounded text-sm font-bold h-[38px]">Buat Akun</button>
+                  </form>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm">
+                      <thead className="bg-gray-100 text-gray-600 border-b">
+                        <tr><th className="p-3">Nama</th><th className="p-3">Username</th><th className="p-3">Role</th><th className="p-3">Sekolah</th><th className="p-3 text-right">Aksi</th></tr>
+                      </thead>
+                      <tbody>
+                        {users.filter(u => u.role !== 'super_admin').map(u => {
+                          const school = schools.find(s => s.id === u.schoolId);
+                          return (
+                            <tr key={u.id} className="border-b hover:bg-gray-50">
+                              <td className="p-3 font-medium">{u.name}</td>
+                              <td className="p-3 font-mono text-gray-500">{u.username}</td>
+                              <td className="p-3"><span className={`px-2 py-1 rounded text-xs ${u.role === 'admin' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'}`}>{u.role}</span></td>
+                              <td className="p-3">{school ? school.name : <span className="text-red-500 italic">Sekolah Dihapus</span>}</td>
+                              <td className="p-3 text-right">
+                                <button onClick={() => handleDeleteUser(u.id)} className="text-red-600 hover:underline flex items-center justify-end gap-1 ml-auto"><Trash2 size={14}/> Hapus</button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </main>
+          </div>
+        );
+      }
+
+      // --- 3. SCHOOL DASHBOARD ---
+      function SchoolDashboard({ currentUser, schoolData, allSchools, students, transactions, schoolUsers, setStudents, setTransactions, setUsers, onLogout, onBackToSuper }) {
+        const [activeTab, setActiveTab] = useState('dashboard');
+        const [currentTime, setCurrentTime] = useState(new Date());
+        
+        const [newStudentName, setNewStudentName] = useState('');
+        const [newStudentNisn, setNewStudentNisn] = useState('');
+        const [newStudentClass, setNewStudentClass] = useState('Kelas 1');
+        const [availableClasses, setAvailableClasses] = useState(['Kelas 1', 'Kelas 2', 'Kelas 3', 'Kelas 4', 'Kelas 5', 'Kelas 6']);
+        
+        const [selectedStudentId, setSelectedStudentId] = useState('');
+        const [trxAmount, setTrxAmount] = useState('');
+        const [trxType, setTrxType] = useState('deposit');
+        const [trxNote, setTrxNote] = useState('');
+
+        const [filterDate, setFilterDate] = useState(new Date().toISOString().split('T')[0]);
+        const [filterMonth, setFilterMonth] = useState(new Date().getMonth());
+        const [filterYear, setFilterYear] = useState(new Date().getFullYear());
+        const [selectedClassReport, setSelectedClassReport] = useState('');
+
+        useEffect(() => {
+          const timer = setInterval(() => setCurrentTime(new Date()), 1000);
+          return () => clearInterval(timer);
+        }, []);
+
+        const formatRupiah = (n) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(n);
+        const monthNames = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+
+        // --- Handlers ---
+        
+        const handleAddStudent = (e) => {
+          e.preventDefault();
+          if(students.some(s => s.nisn === newStudentNisn)) { alert('NISN sudah ada!'); return; }
+          
+          setStudents(prevAllStudents => [
+            ...prevAllStudents, 
+            { 
+              id: Date.now(), 
+              schoolId: schoolData.id,
+              nisn: newStudentNisn, 
+              name: newStudentName, 
+              class: newStudentClass, 
+              balance: 0 
+            }
+          ]);
+          setNewStudentName(''); setNewStudentNisn('');
+          alert('Siswa berhasil ditambahkan!');
+        };
+
+        const handleDeleteStudent = (id) => {
+          if(confirm('Hapus data siswa ini secara permanen? Semua riwayat transaksi siswa ini juga akan dihapus.')) {
+            setStudents(prev => prev.filter(s => s.id !== id));
+            setTransactions(prev => prev.filter(t => t.studentId !== id));
+          }
+        };
+
+        const handleTransaction = (e) => {
+          e.preventDefault();
+          const amount = parseInt(trxAmount);
+          const sId = parseInt(selectedStudentId);
+          if(!sId || !amount) return;
+
+          setStudents(prev => prev.map(s => {
+            if(s.id === sId) {
+              if(trxType === 'withdraw' && s.balance < amount) { alert('Saldo kurang!'); throw new Error('Saldo kurang'); }
+              return { ...s, balance: trxType === 'deposit' ? s.balance + amount : s.balance - amount };
+            }
+            return s;
+          }));
+
+          setTransactions(prev => [
+            ...prev,
+            { id: Date.now(), studentId: sId, type: trxType, amount: amount, date: new Date().toISOString().split('T')[0], note: trxNote || '-' }
+          ]);
+          setTrxAmount(''); setTrxNote('');
+          alert('Transaksi berhasil!');
+        };
+
+        const handleAddTeacher = (e, username, password, name, nip, phone) => {
+          e.preventDefault();
+          setUsers(prev => [...prev, {
+            id: Date.now(),
+            schoolId: schoolData.id,
+            role: 'teacher',
+            username, password, name, nip, phone
+          }]);
+          alert('Guru berhasil ditambahkan');
+        };
+
+        const handleDeleteTeacher = (id) => {
+          if(confirm('Hapus akun guru ini?')) {
+            setUsers(prev => prev.filter(u => u.id !== id));
+          }
+        };
+
+        // --- Views ---
+        const totalAssets = students.reduce((acc, s) => acc + s.balance, 0);
+        const teachers = schoolUsers.filter(u => u.role === 'teacher');
+
+        return (
+          <div className="flex h-screen bg-gray-50 font-sans text-gray-800">
+            {/* School Sidebar */}
+            <aside className="w-64 bg-indigo-900 text-white flex flex-col shadow-xl no-print">
+              <div className="p-6 border-b border-indigo-800">
+                <div className="flex items-center gap-2 mb-2">
+                  <School className="text-yellow-400" />
+                  <span className="font-bold text-lg leading-tight">{schoolData.name}</span>
+                </div>
+                <p className="text-xs text-indigo-300 truncate">{schoolData.address}</p>
+              </div>
+              
+              <nav className="flex-1 p-4 space-y-2 overflow-y-auto">
+                <MenuButton active={activeTab === 'dashboard'} onClick={() => setActiveTab('dashboard')} icon={<LayoutDashboard size={20} />} label="Dashboard" />
+                {['admin', 'teacher', 'super_admin'].includes(currentUser.role) && (
+                  <>
+                    <MenuButton active={activeTab === 'students'} onClick={() => setActiveTab('students')} icon={<Users size={20} />} label="Data Siswa" />
+                    <MenuButton active={activeTab === 'transaction'} onClick={() => setActiveTab('transaction')} icon={<Wallet size={20} />} label="Input Tabungan" />
+                  </>
+                )}
+                {(currentUser.role === 'admin' || currentUser.role === 'super_admin') && (
+                  <MenuButton active={activeTab === 'teachers'} onClick={() => setActiveTab('teachers')} icon={<GraduationCap size={20} />} label="Data Guru" />
+                )}
+                
+                <div className="pt-4 pb-2 text-xs font-bold text-indigo-400 uppercase tracking-wider">Laporan</div>
+                <MenuButton active={activeTab === 'daily'} onClick={() => setActiveTab('daily')} icon={<FileText size={20} />} label="Laporan Harian" />
+                <MenuButton active={activeTab === 'monthly'} onClick={() => setActiveTab('monthly')} icon={<FileText size={20} />} label="Laporan Bulanan" />
+                <MenuButton active={activeTab === 'annual'} onClick={() => setActiveTab('annual')} icon={<FileText size={20} />} label="Laporan Tahunan" />
+              </nav>
+
+              <div className="p-4 border-t border-indigo-800">
+                <div className="flex items-center gap-3 mb-4 px-2">
+                  <div className="w-8 h-8 rounded-full bg-indigo-700 flex items-center justify-center"><UserCircle size={20} /></div>
+                  <div className="overflow-hidden">
+                    <p className="text-sm font-medium truncate">{currentUser.name}</p>
+                    <p className="text-xs text-indigo-300 capitalize">{currentUser.role.replace('_', ' ')}</p>
+                  </div>
+                </div>
+                
+                {currentUser.role === 'super_admin' && (
+                  <button onClick={onBackToSuper} className="w-full mb-2 flex items-center justify-center gap-2 bg-yellow-600 hover:bg-yellow-700 text-white py-2 rounded-lg transition text-sm font-medium">
+                    <Shield size={16} /> Panel Super Admin
+                  </button>
+                )}
+
+                <button onClick={onLogout} className="w-full flex items-center justify-center gap-2 bg-red-600 hover:bg-red-700 text-white py-2 rounded-lg transition text-sm font-medium">
+                  <LogOut size={16} /> Keluar
+                </button>
+                <p className="mt-4 text-xs text-center text-indigo-400 opacity-70">By. Syarif Hidayatullah</p>
+              </div>
+            </aside>
+
+            {/* Main Area */}
+            <main className="flex-1 overflow-y-auto">
+              <header className="bg-white shadow-sm p-6 mb-6 flex justify-between items-center no-print">
+                <h2 className="text-2xl font-bold text-gray-800 capitalize">{activeTab.replace('-', ' ')}</h2>
+                <div className="flex items-center gap-3 bg-indigo-50 px-4 py-2 rounded-xl border border-indigo-100">
+                  <Clock className="text-indigo-600" size={20} />
+                  <span className="font-mono font-bold text-indigo-800">{currentTime.toLocaleTimeString('id-ID', { hour12: false })}</span>
+                </div>
+              </header>
+
+              <div className="p-6">
+                {activeTab === 'dashboard' && (
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <StatCard title="Total Aset" value={formatRupiah(totalAssets)} color="bg-blue-600" icon={<Wallet size={32} className="text-white opacity-80"/>} />
+                    <StatCard title="Total Siswa" value={`${students.length} Siswa`} color="bg-green-600" icon={<Users size={32} className="text-white opacity-80"/>} />
+                    <StatCard title="Total Guru" value={`${teachers.length} Guru`} color="bg-orange-600" icon={<GraduationCap size={32} className="text-white opacity-80"/>} />
+                  </div>
+                )}
+
+                {activeTab === 'students' && (
+                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100 no-print h-fit">
+                      <h3 className="font-bold text-gray-700 mb-4">Tambah Siswa</h3>
+                      <form onSubmit={handleAddStudent} className="space-y-3">
+                        <input type="text" value={newStudentNisn} onChange={e => setNewStudentNisn(e.target.value)} className="w-full p-2 border rounded" placeholder="NISN" required />
+                        <input type="text" value={newStudentName} onChange={e => setNewStudentName(e.target.value)} className="w-full p-2 border rounded" placeholder="Nama Lengkap" required />
+                        <select value={newStudentClass} onChange={e => setNewStudentClass(e.target.value)} className="w-full p-2 border rounded">
+                          {availableClasses.map(c => <option key={c} value={c}>{c}</option>)}
+                        </select>
+                        <button type="submit" className="w-full bg-indigo-600 text-white py-2 rounded">Simpan</button>
+                      </form>
+                    </div>
+                    <div className="lg:col-span-2 bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+                      <div className="p-4 bg-gray-50 font-bold border-b">Daftar Siswa</div>
+                      <div className="max-h-[500px] overflow-y-auto">
+                        <table className="w-full text-left text-sm">
+                          <thead className="bg-white text-gray-500 uppercase sticky top-0">
+                            <tr><th className="p-3">NISN</th><th className="p-3">Nama</th><th className="p-3">Kelas</th><th className="p-3 text-right">Saldo</th><th className="p-3 text-center">Aksi</th></tr>
+                          </thead>
+                          <tbody className="divide-y">
+                            {students.map(s => (
+                              <tr key={s.id} className="hover:bg-gray-50">
+                                <td className="p-3 font-mono">{s.nisn}</td>
+                                <td className="p-3 font-medium">{s.name}</td>
+                                <td className="p-3">{s.class}</td>
+                                <td className="p-3 text-right font-bold text-indigo-600">{formatRupiah(s.balance)}</td>
+                                <td className="p-3 text-center">
+                                  <button onClick={() => handleDeleteStudent(s.id)} className="text-xs bg-red-100 text-red-600 p-2 rounded hover:bg-red-200 transition" title="Hapus Siswa">
+                                    <Trash2 size={16} />
+                                  </button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {activeTab === 'transaction' && (
+                  <div className="max-w-xl mx-auto bg-white p-8 rounded-2xl shadow-lg border border-indigo-50">
+                    <h3 className="text-xl font-bold mb-6 text-center">Input Transaksi</h3>
+                    <form onSubmit={handleTransaction} className="space-y-4">
+                      <div>
+                        <label className="block text-sm font-semibold mb-1">Pilih Siswa</label>
+                        <select value={selectedStudentId} onChange={e => setSelectedStudentId(e.target.value)} className="w-full p-3 border rounded-xl" required>
+                          <option value="">-- Pilih --</option>
+                          {students.map(s => <option key={s.id} value={s.id}>{s.name} ({s.class}) - {formatRupiah(s.balance)}</option>)}
+                        </select>
+                      </div>
+                      <div className="grid grid-cols-2 gap-4">
+                        <button type="button" onClick={() => setTrxType('deposit')} className={`p-4 border-2 rounded-xl font-bold ${trxType === 'deposit' ? 'border-green-500 bg-green-50 text-green-700' : 'border-gray-200'}`}>Setor</button>
+                        <button type="button" onClick={() => setTrxType('withdraw')} className={`p-4 border-2 rounded-xl font-bold ${trxType === 'withdraw' ? 'border-red-500 bg-red-50 text-red-700' : 'border-gray-200'}`}>Tarik</button>
+                      </div>
+                      <input type="number" value={trxAmount} onChange={e => setTrxAmount(e.target.value)} className="w-full p-3 border rounded-xl font-mono text-lg" placeholder="Nominal (Rp)" required />
+                      <input type="text" value={trxNote} onChange={e => setTrxNote(e.target.value)} className="w-full p-3 border rounded-xl" placeholder="Catatan" />
+                      <button type="submit" className="w-full py-3 bg-indigo-600 text-white rounded-xl font-bold shadow-lg">Proses</button>
+                    </form>
+                  </div>
+                )}
+
+                {(activeTab === 'monthly' || activeTab === 'annual') && (
+                  <ReportViewer 
+                    type={activeTab} 
+                    students={students} 
+                    transactions={transactions} 
+                    classes={availableClasses} 
+                    filterMonth={filterMonth} setFilterMonth={setFilterMonth}
+                    filterYear={filterYear} setFilterYear={setFilterYear}
+                    selectedClass={selectedClassReport} setSelectedClass={setSelectedClassReport}
+                    monthNames={monthNames}
+                    formatRupiah={formatRupiah}
+                  />
+                )}
+                
+                {activeTab === 'daily' && (
+                   <DailyReport transactions={transactions} students={students} formatRupiah={formatRupiah} filterDate={filterDate} setFilterDate={setFilterDate} />
+                )}
+
+                {activeTab === 'teachers' && (
+                  <TeacherManager users={schoolUsers} onAdd={handleAddTeacher} onDelete={handleDeleteTeacher} />
+                )}
+              </div>
+            </main>
+          </div>
+        );
+      }
+
+      // --- SUB COMPONENTS SCHOOL ---
+
+      function MenuButton({ active, onClick, icon, label }) {
+        return (
+          <button onClick={onClick} className={`w-full flex items-center space-x-3 px-4 py-3 rounded-lg transition-all duration-200 ${active ? 'bg-indigo-700 text-white shadow-md font-semibold' : 'text-indigo-200 hover:bg-indigo-800 hover:text-white'}`}>
+            {icon} <span>{label}</span>
+          </button>
+        );
+      }
+
+      function StatCard({ title, value, color, icon }) {
+        return (
+          <div className={`p-6 rounded-2xl shadow-lg text-white ${color} flex items-center justify-between`}>
+            <div><p className="text-blue-100 text-sm font-medium mb-1">{title}</p><h3 className="text-2xl font-bold">{value}</h3></div>
+            <div className="bg-white bg-opacity-20 p-3 rounded-xl backdrop-blur-sm">{icon}</div>
+          </div>
+        );
+      }
+
+      function DailyReport({ transactions, students, formatRupiah, filterDate, setFilterDate }) {
+        const dailyTrx = transactions.filter(t => t.date === filterDate);
+        return (
+          <div className="space-y-4">
+            <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex gap-4 items-center no-print">
+              <input type="date" value={filterDate} onChange={e => setFilterDate(e.target.value)} className="border p-2 rounded" />
+              <button onClick={() => window.print()} className="bg-gray-800 text-white px-4 py-2 rounded flex items-center gap-2"><Printer size={16}/> Cetak</button>
+            </div>
+            <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+              <div className="p-4 bg-gray-50 font-bold">Laporan Harian: {filterDate}</div>
+              <table className="w-full text-left text-sm">
+                <thead className="bg-white border-b uppercase text-gray-500">
+                  <tr><th className="p-3">Siswa</th><th className="p-3">Tipe</th><th className="p-3 text-right">Nominal</th></tr>
+                </thead>
+                <tbody className="divide-y">
+                  {dailyTrx.map(t => {
+                    const s = students.find(stud => stud.id === t.studentId);
+                    return (
+                      <tr key={t.id}>
+                        <td className="p-3">{s ? s.name : 'Unknown'}</td>
+                        <td className="p-3 uppercase text-xs font-bold">{t.type}</td>
+                        <td className={`p-3 text-right font-bold ${t.type === 'deposit' ? 'text-green-600' : 'text-red-600'}`}>
+                          {t.type === 'deposit' ? '+' : '-'}{formatRupiah(t.amount)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {dailyTrx.length === 0 && <tr><td colSpan="3" className="p-4 text-center text-gray-400">Tidak ada data.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )
+      }
+
+      function ReportViewer({ type, students, transactions, classes, filterMonth, setFilterMonth, filterYear, setFilterYear, selectedClass, setSelectedClass, monthNames, formatRupiah }) {
+        const filteredStudents = selectedClass ? students.filter(s => s.class === selectedClass) : students;
+        
+        return (
+          <div className="space-y-6">
+            <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100 no-print">
+              <h3 className="font-bold text-gray-700 mb-4">Filter Laporan {type === 'monthly' ? 'Bulanan' : 'Tahunan'}</h3>
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+                {type === 'monthly' && (
+                  <div>
+                    <label className="block text-xs mb-1">Bulan</label>
+                    <select value={filterMonth} onChange={e => setFilterMonth(e.target.value)} className="w-full p-2 border rounded">
+                      {monthNames.map((m, i) => <option key={i} value={i}>{m}</option>)}
+                    </select>
+                  </div>
+                )}
+                <div>
+                  <label className="block text-xs mb-1">Tahun</label>
+                  <input type="number" value={filterYear} onChange={e => setFilterYear(e.target.value)} className="w-full p-2 border rounded" />
+                </div>
+                <div>
+                  <label className="block text-xs mb-1">Kelas (Per Siswa)</label>
+                  <select value={selectedClass} onChange={e => setSelectedClass(e.target.value)} className="w-full p-2 border rounded bg-indigo-50">
+                    <option value="">-- Semua Kelas (Rekap Umum) --</option>
+                    {classes.map(c => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </div>
+                <button onClick={() => window.print()} className="bg-gray-800 text-white px-4 py-2 rounded flex items-center justify-center gap-2 h-[42px]"><Printer size={16}/> Cetak</button>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+              <div className="p-4 bg-gray-50 border-b flex justify-between items-center">
+                <h3 className="font-bold text-gray-800">
+                  Laporan {type === 'monthly' ? `${monthNames[filterMonth]} ${filterYear}` : `Tahun ${filterYear}`}
+                  {selectedClass && ` - ${selectedClass}`}
+                </h3>
+              </div>
+              
+              {selectedClass ? (
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-white border-b uppercase text-gray-500">
+                    <tr>
+                      <th className="p-3">Nama Siswa</th>
+                      <th className="p-3 text-right">Total Setor</th>
+                      <th className="p-3 text-right">Total Tarik</th>
+                      <th className="p-3 text-right">Netto</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {filteredStudents.map(s => {
+                      const relevantTrx = transactions.filter(t => {
+                        const d = new Date(t.date);
+                        const isTimeMatch = type === 'monthly' 
+                          ? (d.getMonth() == filterMonth && d.getFullYear() == filterYear)
+                          : (d.getFullYear() == filterYear);
+                        return t.studentId === s.id && isTimeMatch;
+                      });
+                      const inTotal = relevantTrx.filter(t => t.type === 'deposit').reduce((a, b) => a + b.amount, 0);
+                      const outTotal = relevantTrx.filter(t => t.type === 'withdraw').reduce((a, b) => a + b.amount, 0);
+                      
+                      return (
+                        <tr key={s.id} className="hover:bg-gray-50">
+                          <td className="p-3 font-medium">{s.name}</td>
+                          <td className="p-3 text-right text-green-600">{inTotal > 0 ? formatRupiah(inTotal) : '-'}</td>
+                          <td className="p-3 text-right text-red-600">{outTotal > 0 ? formatRupiah(outTotal) : '-'}</td>
+                          <td className="p-3 text-right font-bold">{formatRupiah(inTotal - outTotal)}</td>
+                        </tr>
+                      );
+                    })}
+                    {filteredStudents.length === 0 && <tr><td colSpan="4" className="p-4 text-center text-gray-400">Tidak ada siswa.</td></tr>}
+                  </tbody>
+                </table>
+              ) : (
+                <div className="p-8 text-center text-gray-500">
+                  <p>Silakan pilih <b>Kelas</b> di atas untuk melihat rincian per siswa.</p>
+                  <p className="text-sm mt-2">Atau gunakan tabel di bawah untuk rekapitulasi global.</p>
+                  
+                  <div className="mt-6 border rounded-lg overflow-hidden text-left">
+                     <table className="w-full text-sm">
+                       <thead className="bg-gray-100"><tr><th className="p-3">Periode</th><th className="p-3 text-right">Masuk</th><th className="p-3 text-right">Keluar</th></tr></thead>
+                       <tbody>
+                         {monthNames.map((m, i) => {
+                           if (type === 'monthly' && i != filterMonth) return null; 
+                           const trxs = transactions.filter(t => {
+                             const d = new Date(t.date);
+                             return d.getFullYear() == filterYear && d.getMonth() === i;
+                           });
+                           const inc = trxs.filter(t => t.type === 'deposit').reduce((a,b) => a+b.amount, 0);
+                           const out = trxs.filter(t => t.type === 'withdraw').reduce((a,b) => a+b.amount, 0);
+                           
+                           return (
+                             <tr key={i} className="border-t">
+                               <td className="p-3">{m}</td>
+                               <td className="p-3 text-right text-green-600">{formatRupiah(inc)}</td>
+                               <td className="p-3 text-right text-red-600">{formatRupiah(out)}</td>
+                             </tr>
+                           )
+                         })}
+                       </tbody>
+                     </table>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      }
+
+      function TeacherManager({ users, onAdd, onDelete }) {
+        const [u, setU] = useState('');
+        const [p, setP] = useState('');
+        const [n, setN] = useState('');
+        const [nip, setNip] = useState('');
+        const [ph, setPh] = useState('');
+
+        return (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100 no-print h-fit">
+              <h3 className="font-bold mb-4">Tambah Guru</h3>
+              <form onSubmit={(e) => { onAdd(e, u, p, n, nip, ph); setU(''); setP(''); setN(''); setNip(''); setPh(''); }} className="space-y-3">
+                <input placeholder="Nama Lengkap" value={n} onChange={e => setN(e.target.value)} className="w-full p-2 border rounded" required />
+                <input placeholder="NIP" value={nip} onChange={e => setNip(e.target.value)} className="w-full p-2 border rounded" required />
+                <input placeholder="No HP" value={ph} onChange={e => setPh(e.target.value)} className="w-full p-2 border rounded" required />
+                <div className="pt-2 border-t mt-2">
+                  <input placeholder="Username" value={u} onChange={e => setU(e.target.value)} className="w-full p-2 border rounded mb-2" required />
+                  <input placeholder="Password" value={p} onChange={e => setP(e.target.value)} className="w-full p-2 border rounded" required />
+                </div>
+                <button className="w-full bg-orange-600 text-white py-2 rounded">Simpan Guru</button>
+              </form>
+            </div>
+            <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+              <div className="p-4 bg-gray-50 font-bold border-b">Daftar Guru</div>
+              <table className="w-full text-left text-sm">
+                <thead className="bg-white text-gray-500 uppercase">
+                  <tr><th className="p-3">Nama</th><th className="p-3">NIP</th><th className="p-3">Username</th><th className="p-3 text-center">Aksi</th></tr>
+                </thead>
+                <tbody className="divide-y">
+                  {users.filter(u => u.role === 'teacher').map(u => (
+                    <tr key={u.id}>
+                      <td className="p-3">{u.name}</td>
+                      <td className="p-3">{u.nip}</td>
+                      <td className="p-3 font-mono text-gray-500">{u.username}</td>
+                      <td className="p-3 text-center">
+                        <button onClick={() => onDelete(u.id)} className="text-xs bg-red-100 text-red-600 p-2 rounded hover:bg-red-200 transition" title="Hapus Guru">
+                          <Trash2 size={16} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )
+      }
+
+      const root = createRoot(document.getElementById('root'));
+      root.render(<App />);
+    </script>
+  </body>
+</html>
